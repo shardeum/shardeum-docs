@@ -9,6 +9,12 @@ A validator node participates in block production and consensus on the Shardeum 
 
 Validator requirements and staking behavior on testnet may differ from mainnet.
 
+<Callout type="info">
+Shardeum testnet has upgraded to `v1.2.2` (Cosmos EVM `v0.6.6`) at block height **8,935,952**. The instructions on this page reflect that release.
+
+[View GitHub release](https://github.com/shardeum/shardeum-evm/releases/tag/v1.2.2)
+</Callout>
+
 <Callout type="warn">
 Testnet configurations, chain IDs, staking requirements, and token availability may change. Always refer to the latest repository or official announcements.
 </Callout>
@@ -23,7 +29,7 @@ Testnet configurations, chain IDs, staking requirements, and token availability 
 - Storage: 1TB NVMe SSD  
 - Network: 100 Mbps dedicated  
 - Dependencies: git, jq, curl, make, build-essential, pkg-config  
-- Go: Version 1.25+  
+- Go: Version 1.26.11 (for `v1.2.2`)  
 
 ### Install dependencies:
 
@@ -34,11 +40,13 @@ sudo apt install git jq curl make build-essential pkg-config -y
 
 ### Install Go:
 
+> If the download fails, do not proceed with removing the existing Go installation.
+
 ```bash
-curl -LO https://go.dev/dl/go1.25.0.linux-amd64.tar.gz
-sudo rm -rf /usr/local/go
-sudo tar -C /usr/local -xzf go1.25.0.linux-amd64.tar.gz
-echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc
+curl -fLO https://go.dev/dl/go1.26.11.linux-amd64.tar.gz && \
+  sudo rm -rf /usr/local/go && \
+  sudo tar -C /usr/local -xzf go1.26.11.linux-amd64.tar.gz
+echo 'export PATH=/usr/local/go/bin:$PATH' >> ~/.bashrc
 source ~/.bashrc
 go version
 ```
@@ -53,17 +61,17 @@ git clone https://github.com/shardeum/shardeum-evm.git
 cd shardeum-evm
 ```
 
-Fetch the latest release tags and check out the currently supported testnet release:
+Fetch the release tags and check out `v1.2.2`:
 
 ```bash
 git fetch --tags
 git tag --list
 
-TESTNET_RELEASE="REPLACE_WITH_SUPPORTED_TESTNET_TAG"
+TESTNET_RELEASE="v1.2.2"
 git checkout "$TESTNET_RELEASE"
 ```
 
-Replace `REPLACE_WITH_SUPPORTED_TESTNET_TAG` with the release tag supported by the currently running Shardeum testnet. Ensure the selected release includes the correct testnet genesis file and network configuration before building.
+Before building, confirm that the selected release is still supported by the running Shardeum testnet and includes the correct testnet genesis file and network configuration. For later testnet upgrades, follow the release-specific instructions and Go requirements.
 
 Build and install the binary (may take several minutes):
 
@@ -85,6 +93,8 @@ shardeumd version
 command -v shardeumd
 ```
 
+Confirm that the installed version is `v1.2.2`.
+
 ## 3. Set Environment Variables
 
 ```bash
@@ -96,7 +106,7 @@ export SHARDEUM_CHAIN_ID=shardeum-testnet
 ## 4. Initialize the Node
 
 <Callout type="warn"> 
-Ensure your validator keys and mnemonic are stored securely. Loss of your mnemonic may prevent recovery of the validator account. **Also:** Initialize only a new node directory. Do not rerun initialization with `--overwrite` on an existing validator without first securing its configuration, consensus keys, and signing state.
+Ensure your validator keys and mnemonic are stored securely. Loss of your mnemonic may prevent recovery of the validator account. **Also:** Initialize only a new node directory. Existing validators should skip initialization and follow the applicable upgrade or recovery procedure, preserving consensus keys and signing state.
 </Callout>
 
 ```bash
@@ -105,8 +115,7 @@ MONIKER="shardeum-testnet-validator"
 
 shardeumd init "$MONIKER" \
   --chain-id shardeum-testnet \
-  --home $HOME/.testnet/$NODE_ID \
-  --overwrite
+  --home $HOME/.testnet/$NODE_ID
 ```
 
 ## 5. Copy Genesis File
@@ -128,6 +137,22 @@ jq -e '.chain_id == "shardeum-testnet"' \
 The command should return `true`. If verification fails, confirm that you are using the correct testnet genesis file before proceeding.
 
 ## 6. Start and Sync the Node
+
+### Before You Start: Syncing After a State-Breaking Upgrade
+
+<Callout type="warn">
+The `v1.2.2` upgrade is not backward-compatible. Do not use the current binary alone to replay testnet history from genesis. Testnet and mainnet have separate upgrade histories; do not reuse mainnet upgrade heights, genesis files, or peer settings.
+</Callout>
+
+- For a new node, use a compatible testnet state snapshot taken at or after upgrade height `8,935,952`, if suitable snapshot-serving peers and trusted testnet RPC endpoints are available. Obtain verified testnet-specific state-sync parameters before starting.
+- If syncing from genesis, obtain the supported historical testnet binaries and corresponding on-chain upgrade plans, then configure Cosmovisor to switch binaries at the correct heights. Follow the [official release notes](https://github.com/shardeum/shardeum-evm/releases/tag/v1.2.2) and confirm testnet-specific instructions with the Shardeum team before proceeding.
+- For an existing node that has reached the latest upgrade height on the previous binary, stop the node and follow the release-specific upgrade instructions. If the node is managed by Cosmovisor, use the exact upgrade name `v0.6.4-to-v0.6.6` and continue running through Cosmovisor.
+
+If a compatible snapshot or verified genesis-replay procedure is unavailable, do not proceed with a fresh sync using only `v1.2.2`.
+
+### Start the Node Normally
+
+The direct startup command below is for nodes restored from a compatible post-upgrade snapshot or already operating on the current release after the upgrade. Nodes managed by Cosmovisor must continue using Cosmovisor with the same testnet-specific startup arguments.
 
 ```bash
 shardeumd start \
@@ -151,7 +176,7 @@ Verify sync status:
 shardeumd status --home $HOME/.testnet/$NODE_ID | jq '.SyncInfo'
 ```
 
-**Note**: Initial sync may take time depending on hardware and network conditions.
+**Note:** Initial sync may take time depending on hardware and network conditions. Check that the latest block height advances and `catching_up` (or the equivalent status field) is `false` before proceeding.
 
 ## 7. Create the Validator Key
 
@@ -312,7 +337,7 @@ WantedBy=multi-user.target
 
 Replace `<shardeumd-binary-path>` with the absolute path returned by `command -v shardeumd`. If you selected a different node ID, update the `--home` path accordingly.
 
-If the validator is already running from the manual startup command above, stop that process before starting the systemd service.
+If the validator is already running from the manual startup command above, stop that process before starting the systemd service. Never run multiple processes against the same node home or multiple active validators using the same consensus key. If the node is managed by Cosmovisor, adapt the service to run through Cosmovisor rather than starting `shardeumd` directly.
 
 **Reload systemd, then enable and start the service:**
 
@@ -353,4 +378,3 @@ You can use the testnet validator environment for:
 - Upgrade and maintenance testing
 - Performance monitoring
 - Network participation experiments
-
