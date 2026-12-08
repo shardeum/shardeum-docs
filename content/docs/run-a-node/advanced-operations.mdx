@@ -8,7 +8,7 @@ import { Callout } from 'fumadocs-ui/components/callout';
 This guide covers advanced operational topics for running production-grade Shardeum nodes.
 
 <Callout type="info">
-Shardeum mainnet is scheduled to undergo the `v1.2.2` upgrade at block height **8,680,250**, estimated for December 1, 2026, at 06:30 UTC. Network operations will temporarily halt during the upgrade. The instructions on this page currently correspond to mainnet `v1.2.0` and will be updated following the upgrade.
+Shardeum mainnet successfully upgraded to `v1.2.2` at block height **8,680,250** on December 1, 2026. The instructions on this page are aligned with mainnet `v1.2.2`.
 
 [View upgrade details](https://shardeum.org/blog/v1-2-2-mainnet-upgrade/)
 </Callout>
@@ -347,7 +347,7 @@ pruning-interval = "50"
 
 State sync can reduce initial synchronization time by restoring a recent network state instead of replaying the entire blockchain history.
 
-For Shardeum v1.2.0, use a compatible post-upgrade state snapshot, if state sync is supported and suitable snapshot-serving peers are available.
+If state sync is supported and suitable snapshot-serving peers are available, use a post-upgrade state snapshot compatible with the currently supported Shardeum mainnet release.
 
 Before enabling state sync, obtain two verified CometBFT RPC endpoints and a trusted block height and hash from reliable network sources.
 
@@ -510,7 +510,7 @@ Resetting node data requires the node to resync.
 
 When a compatible snapshot is available, restore from a suitable post-upgrade snapshot.
 
-If syncing from genesis, follow the fresh-sync instructions in the applicable node setup guide. After a state-breaking upgrade, syncing from genesis may require historical binaries and Cosmovisor to switch binaries at the appropriate upgrade heights.
+If syncing from genesis, follow the fresh-sync instructions in the applicable node setup guide. For Shardeum mainnet, this includes using the required historical binaries and Cosmovisor to switch binaries at the specified upgrade heights.
 
 <Callout type="warn">
 **Caution:** Database resets can remove node state and require synchronization again. For validators, an incorrect reset or signing-state restoration can create double-signing risks. Stop the node and follow a verified recovery procedure before modifying its data directory.
