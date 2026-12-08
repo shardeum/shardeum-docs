@@ -7,6 +7,12 @@ import { Callout } from 'fumadocs-ui/components/callout';
 
 An RPC node provides JSON-RPC and WebSocket endpoints for developers, dApps, indexers, infrastructure providers, and testing or integration environments. RPC nodes verify chain data but do not participate in consensus or require staking.
 
+<Callout type="info">
+Shardeum testnet has upgraded to `v1.2.2` (Cosmos EVM `v0.6.6`) at block height **8,935,952**. The instructions on this page reflect that release.
+
+[View GitHub release](https://github.com/shardeum/shardeum-evm/releases/tag/v1.2.2)
+</Callout>
+
 <Callout type="warn">
 Do not expose the node's CometBFT RPC endpoint publicly. Only expose application RPC endpoints that are required for your deployment, and protect them with appropriate access controls and rate limiting.
 </Callout>
@@ -21,7 +27,7 @@ Recommended:
 - Storage: 500 GB+ NVMe SSD
 - Network: High-bandwidth connection
 - Dependencies: git, jq, curl, make, build-essential, pkg-config
-- Go: v1.25+
+- Go: Version 1.26.11 (for `v1.2.2`)
 
 ### Install dependencies:
 
@@ -32,35 +38,40 @@ sudo apt install git jq curl make build-essential pkg-config -y
 
 ### Install Go
 
+> If the download fails, do not proceed with removing the existing Go installation.
+
 ```bash
-curl -LO https://go.dev/dl/go1.25.0.linux-amd64.tar.gz
-sudo rm -rf /usr/local/go
-sudo tar -C /usr/local -xzf go1.25.0.linux-amd64.tar.gz
-echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc
-source ~/.bashrc
-go version
+curl -fLO https://go.dev/dl/go1.26.11.linux-amd64.tar.gz && \
+  sudo rm -rf /usr/local/go && \
+  sudo tar -C /usr/local -xzf go1.26.11.linux-amd64.tar.gz && \
+  echo 'export PATH=/usr/local/go/bin:$PATH' >> ~/.bashrc && \
+  source ~/.bashrc && \
+  go version
 ```
+
+Confirm that Go 1.26.11 is installed before proceeding.
 
 ## 2. Install Shardeum Node Binary
 
 Clone the Shardeum EVM repository:
 
 ```bash
+cd "$HOME"
 git clone https://github.com/shardeum/shardeum-evm.git
 cd shardeum-evm
 ```
 
-Fetch the latest release tags and check out the currently supported testnet release:
+Fetch the release tags and check out `v1.2.2`:
 
 ```bash
 git fetch --tags
 git tag --list
 
-TESTNET_RELEASE="REPLACE_WITH_SUPPORTED_TESTNET_TAG"
+TESTNET_RELEASE="v1.2.2"
 git checkout "$TESTNET_RELEASE"
 ```
 
-Replace `REPLACE_WITH_SUPPORTED_TESTNET_TAG` with the release tag supported by the currently running Shardeum testnet. Ensure the selected release includes the correct testnet genesis file and network configuration before building the binary.
+Before building, confirm that the selected release is still supported by the running Shardeum testnet and includes the correct testnet genesis file and network configuration. For later testnet upgrades, follow the release-specific instructions and Go requirements.
 
 Build and install the binary (may take several minutes):
 
@@ -82,6 +93,8 @@ shardeumd version
 command -v shardeumd
 ```
 
+Confirm that the installed version is `v1.2.2`.
+
 ## 3. Environment Variables
 
 ```bash
@@ -91,14 +104,15 @@ export SHARDEUM_NETWORK=testnet
 
 ## 4. Initialize the Node
 
+> **Important:** Initialize only a new node directory. Existing nodes should skip initialization and genesis replacement and follow the applicable upgrade or recovery procedure.
+
 ```bash
 NODE_ID="rpcnode"
 MONIKER="shardeum-testnet-rpc"
 
 shardeumd init "$MONIKER" \
   --chain-id shardeum-testnet \
-  --home $HOME/.testnet/$NODE_ID \
-  --overwrite
+  --home $HOME/.testnet/$NODE_ID
 ```
 
 ## 5. Copy Genesis File
@@ -111,11 +125,7 @@ jq -e '.chain_id == "shardeum-testnet"' \
   "$HOME/.testnet/$NODE_ID/config/genesis.json"
 ```
 
-The expected chain ID is:
-
-```text
-shardeum-testnet
-```
+The expected chain ID is `shardeum-testnet`. The `jq` command should return `true`. If verification fails, confirm that you are using the correct testnet genesis file before proceeding.
 
 ## 6. Configure Pruning
 
@@ -133,11 +143,13 @@ pruning-keep-recent = "10000"
 pruning-interval = "50"
 ```
 
-If you require complete historical state, run an Archive Node instead using:
+If you require complete historical application state, run an Archive Node instead using:
 
 ```toml
 pruning = "nothing"
 ```
+
+Disabling pruning retains application state from the point at which the node begins processing blocks; it does not reconstruct state skipped by snapshot-based synchronization. For a complete historical archive, follow a verified genesis-replay procedure and confirm all required historical data retention settings.
 
 ## 7. Enable JSON-RPC
 
@@ -153,9 +165,33 @@ address = "127.0.0.1:8545"
 ws-address = "127.0.0.1:8546"
 ```
 
+This configuration keeps JSON-RPC and WebSocket access local to the server. For public RPC services, use an HTTPS/WSS reverse proxy with appropriate access controls, rate limiting, and monitoring.
+
+### JSON-RPC Changes in v1.2.2
+
+- `eth_feeHistory`: accepts up to 100 reward percentiles; duplicate values are rejected.
+- `eth_getProof`: accepts up to 1,024 storage keys.
+- Custom JavaScript tracers for `debug_trace*` are disabled by default. Keep them disabled on nodes serving untrusted requests.
+
+For details, see the [v1.2.2 release notes](https://github.com/shardeum/shardeum-evm/releases/tag/v1.2.2).
+
 ## 8. Start and Sync the Node
 
-Start:
+### Before You Start: Syncing After a State-Breaking Upgrade
+
+<Callout type="warn">
+The `v1.2.2` upgrade changes EVM execution semantics. Do not use the current binary alone to replay testnet history from genesis. Testnet and mainnet have separate upgrade histories; do not reuse mainnet upgrade heights, genesis files, or peer settings.
+</Callout>
+
+- For a new RPC node, use a compatible testnet snapshot at or after upgrade height `8,935,952`, if available. Follow the verified snapshot restoration procedure or configure state sync with trusted testnet RPC endpoints, a trusted block height and hash, and suitable snapshot-serving peers before starting.
+- If syncing from genesis, obtain the supported historical testnet binaries and corresponding on-chain upgrade plans, then configure Cosmovisor to switch binaries at the correct heights. Confirm testnet-specific instructions with the Shardeum team before proceeding.
+- For an existing node halted at the latest upgrade height, follow the [official release notes](https://github.com/shardeum/shardeum-evm/releases/tag/v1.2.2). If the node is managed by Cosmovisor, register the required `v1.2.2` binary using the exact upgrade name `v0.6.4-to-v0.6.6` and continue running through Cosmovisor. Nodes halted at an earlier upgrade must follow the corresponding historical upgrade procedure first.
+
+If a compatible snapshot or verified genesis-replay procedure is unavailable, do not proceed with a fresh sync using only `v1.2.2`.
+
+### Start the Node Normally
+
+Use the direct startup command below for a node restored from a compatible post-upgrade snapshot, configured for verified post-upgrade state sync, or ready to run `v1.2.2` after following the applicable upgrade procedure. Nodes managed by Cosmovisor must continue using Cosmovisor with the same testnet-specific startup arguments.
 
 ```bash
 shardeumd start \
@@ -179,7 +215,7 @@ Or tail the log:
 tail -f $HOME/.testnet/$NODE_ID/node.log
 ```
 
-Wait until fully synced.
+Wait until the node is fully synced. Confirm that its latest block height advances toward the current testnet height and that `catching_up` is `false` before relying on its data.
 
 ## 9. Optional: Enable gRPC and REST Endpoints
 
@@ -266,7 +302,7 @@ sudo nano /etc/systemd/system/shardeumd-rpc-testnet.service
 
 Example content:
 
-> The example below assumes the node was installed and initialized as the `root` user. If you used another system user, replace `User=root` and `/root/.testnet/rpcnode` with the corresponding user and node-home path.
+> **Example configuration:** The service below assumes Shardeum was installed under `/root` and initialized using `NODE_ID="rpcnode"`. Adjust the system user, binary path, configuration directory, and node-home path to match your installation. A dedicated non-root user is recommended for production deployments.
 
 ```ini
 [Unit]
@@ -295,7 +331,7 @@ WantedBy=multi-user.target
 
 Replace `<shardeumd-binary-path>` with the path returned by `command -v shardeumd`.
 
-If the node is already running from the manual startup command, stop that process before starting the systemd service.
+If the node is already running from the manual startup command, stop that process before starting the systemd service. Never run multiple processes against the same node home directory. If the node is managed by Cosmovisor, adapt the service to use Cosmovisor and its required environment variables rather than starting `shardeumd` directly. Preserve the pruning settings configured in Section 6; do not add `--pruning nothing` unless archive operation is intended.
 
 Reload systemd, then enable and start the service:
 
@@ -354,6 +390,17 @@ curl -s http://localhost:8545 \
   --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}'
 ```
 
+The expected EVM chain ID is `0x1fb7` (8119).
+
+### Check synchronization health
+
+```bash
+curl -s http://127.0.0.1:26657/status \
+  | jq '.result.sync_info | {latest_block_height, catching_up}'
+```
+
+Confirm that the block height continues advancing and compare it with the current testnet height. An RPC endpoint responding successfully does not guarantee that the node is processing new blocks.
+
 ## 14. Troubleshooting
 
 ### RPC endpoint not responding
@@ -376,6 +423,8 @@ curl -s http://localhost:8545 \
 - Restart node
 - Verify time sync (NTP)
 - Confirm you are using the correct testnet chain ID and genesis file
+- Verify that the binary version matches the node’s current testnet block height. For genesis synchronization, verify the testnet-specific historical binary sequence and Cosmovisor upgrade plans.
+- If restoring from a snapshot or using state sync, verify snapshot compatibility and the trusted testnet synchronization parameters.
 
 ## 15. Important Notes
 
@@ -388,7 +437,7 @@ curl -s http://localhost:8545 \
 
 ## RPC Node Setup Complete
 
-Your RPC node is operational and ready to serve JSON-RPC and WebSocket traffic for the Shardeum testnet.
+Once your Shardeum testnet RPC node is running, fully synced, and the configured endpoints are responding, it is ready to serve JSON-RPC and WebSocket traffic.
 
 Use this setup for:
 
@@ -396,4 +445,3 @@ Use this setup for:
 - dApp and wallet integrations
 - Indexers and infra services
 - Exchange and backend validation flows
-
