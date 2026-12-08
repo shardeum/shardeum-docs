@@ -32,9 +32,9 @@ sudo apt update
 sudo apt install git jq curl make build-essential pkg-config -y
 ```
 
-If the download fails, do not proceed with removing the existing Go installation.
-
 ### Install Go:
+
+> If the download fails, do not proceed with removing the existing Go installation.
 
 ```bash
 curl -fLO https://go.dev/dl/go1.26.11.linux-amd64.tar.gz
@@ -76,7 +76,7 @@ source ~/.bashrc
 shardeumd version
 ```
 
-> Confirm that the installed version is `v1.2.2`
+> Confirm that the installed version is `v1.2.2`.
 
 ## 3. Set Environment Variables
 
@@ -102,6 +102,8 @@ MONIKER="<validator-name>"  # choose your validator name which is easy to rememb
 ```
 
 **Initialize:**
+
+> For new nodes only. Do not reinitialize an existing validator or overwrite its existing configuration and signing state.
 
 ```bash
 shardeumd init "$MONIKER" \
@@ -142,7 +144,9 @@ shardeum_8118-1
 
 > Skip this section if your node is already synced past upgrade height `8,680,250` or if you are restoring from a compatible post-upgrade snapshot.
 
-For new nodes, restoring from a compatible snapshot taken at or after the `v1.2.2` upgrade at height `8,680,250` is recommended, if available. The Cosmovisor instructions below are for nodes syncing from genesis.
+For new nodes, restoring from a compatible snapshot taken at or after the `v1.2.2` upgrade at height `8,680,250` is recommended, if available. For state synchronization prerequisites and configuration guidance, see [State Synchronization](/docs/run-a-node/advanced-operations#state-synchronization).
+
+The Cosmovisor instructions below are for nodes syncing from genesis.
 
 When syncing from genesis, the node must use the binary corresponding to each part of the chain history.
 
@@ -299,7 +303,7 @@ tail -f $HOME/.mainnet/$NODE_ID/node.log
 
 If your node is already synced past height `8,680,250` or has been restored from a compatible post-upgrade snapshot, confirm that `shardeumd version` reports `v1.2.2` before starting the node normally.
 
-Do not use this startup method with the current binary to sync directly from genesis.
+Do not use this startup method with the current binary to sync directly from genesis. If your node is already managed by Cosmovisor, continue running it through Cosmovisor rather than starting `shardeumd` directly. Ensure the required upgrade binary is installed and active.
 
 ```bash
 shardeumd start \
